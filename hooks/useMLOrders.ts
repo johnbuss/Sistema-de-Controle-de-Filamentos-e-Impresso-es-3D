@@ -1,75 +1,97 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { MLOrdersResponse, MLOrderFull } from '@/types';
 
 interface UseMLOrdersParams {
-  offset?: number;
   limit?: number;
-  sku?: string;
-  autoFetch?: boolean; // Auto-fetch on mount (default: true)
+}
+
+interface Paging {
+  total: number;
+  limit: number;
+  offset: number;
+  has_next: boolean;
+  has_prev: boolean;
+  next_cursor?: string;
+  prev_cursor?: string;
+  current_cursor?: string;
 }
 
 interface UseMLOrdersReturn {
   orders: MLOrderFull[];
-  paging: {
-    total: number;
-    limit: number;
-    offset: number;
-    has_next: boolean;
-    has_prev: boolean;
-  } | null;
+  paging: Paging | null;
   loading: boolean;
   error: string | null;
   cacheWarning: string | undefined;
-  refreshingCount: number; // NEW: Number of orders being refreshed in background
-  refetch: () => Promise<void>;
+  skuFilter: string;
+  setSkuFilter: (sku: string) => void;
+  fetch: () => Promise<void>;
   nextPage: () => void;
   prevPage: () => void;
-  goToPage: (offset: number) => void;
+  goToFirstPage: () => void;
 }
 
 /**
- * Hook para buscar pedidos do ML com cache inteligente e paginação
+ * Hook para buscar pedidos do ML com paginação por cursor
+ *
+ * NÃO faz fetch automático - chame fetch() manualmente
  *
  * @example
  * ```tsx
- * const { orders, loading, paging, nextPage, prevPage } = useMLOrders({ limit: 50 });
+ * const { orders, loading, fetch, setSkuFilter, skuFilter } = useMLOrders({ limit: 50 });
+ *
+ * // Buscar pedidos
+ * fetch();
+ *
+ * // Filtrar por SKU
+ * setSkuFilter('3D-VASO');
+ * fetch();
  * ```
  */
 export function useMLOrders({
-  offset: initialOffset = 0,
   limit = 50,
-  sku,
-  autoFetch = true,
 }: UseMLOrdersParams = {}): UseMLOrdersReturn {
   const [orders, setOrders] = useState<MLOrderFull[]>([]);
-  const [paging, setPaging] = useState<UseMLOrdersReturn['paging']>(null);
+  const [paging, setPaging] = useState<Paging | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [cacheWarning, setCacheWarning] = useState<string | undefined>(undefined);
-  const [offset, setOffset] = useState(initialOffset);
-  const [refreshingCount, setRefreshingCount] = useState(0);
-  const [lastUpdated, setLastUpdated] = useState<number>(Date.now());
+  const [skuFilter, setSkuFilter] = useState<string>('');
 
-  // Ref to store polling interval
-  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  // Cursor state for navigation
+  const [currentCursor, setCurrentCursor] = useState<string | null>(null);
+  const [direction, setDirection] = useState<'next' | 'prev'>('next');
 
-  const fetchOrders = useCallback(async () => {
+  // History stack for going back
+  const cursorHistoryRef = useRef<string[]>([]);
+
+  // Store current sku filter in ref to use in pagination
+  const skuFilterRef = useRef<string>('');
+  skuFilterRef.current = skuFilter;
+
+  const fetchOrders = useCallback(async (cursor: string | null = null, dir: 'next' | 'prev' = 'next', sku?: string) => {
     setLoading(true);
     setError(null);
 
     try {
       const params = new URLSearchParams({
-        offset: offset.toString(),
         limit: limit.toString(),
+        direction: dir,
       });
 
-      if (sku) {
-        params.append('sku', sku);
+      if (cursor) {
+        params.append('cursor', cursor);
+      }
+
+      const skuToUse = sku !== undefined ? sku : skuFilterRef.current;
+      if (skuToUse) {
+        params.append('sku', skuToUse);
       }
 
       const response = await fetch(`/api/ml-orders?${params.toString()}`);
 
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API Error:', errorText);
         throw new Error(`Erro ao buscar pedidos: ${response.status}`);
       }
 
@@ -78,8 +100,6 @@ export function useMLOrders({
       setOrders(data.orders);
       setPaging(data.paging);
       setCacheWarning(data.cache_warning);
-      setRefreshingCount(data.refreshing_count || 0);
-      setLastUpdated(data.last_updated || Date.now());
     } catch (err: any) {
       console.error('Erro ao buscar pedidos:', err);
       setError(err.message || 'Erro desconhecido');
@@ -88,60 +108,48 @@ export function useMLOrders({
     } finally {
       setLoading(false);
     }
-  }, [offset, limit, sku]);
+  }, [limit]);
 
-  // Auto-fetch on mount and when dependencies change
-  useEffect(() => {
-    if (autoFetch) {
-      fetchOrders();
-    }
-  }, [fetchOrders, autoFetch]);
-
-  // Setup auto-polling when orders are being refreshed in background
-  useEffect(() => {
-    // Clear existing interval
-    if (pollingIntervalRef.current) {
-      clearInterval(pollingIntervalRef.current);
-      pollingIntervalRef.current = null;
-    }
-
-    // Only poll if orders are being refreshed
-    if (refreshingCount > 0) {
-      console.log(`🔄 Starting auto-poll for ${refreshingCount} refreshing orders`);
-
-      pollingIntervalRef.current = setInterval(() => {
-        console.log('📡 Auto-polling for updates...');
-        fetchOrders();
-      }, 10000); // Poll every 10 seconds
-    } else {
-      console.log('✅ No orders refreshing, polling stopped');
-    }
-
-    // Cleanup on unmount or when refreshingCount changes
-    return () => {
-      if (pollingIntervalRef.current) {
-        console.log('🛑 Cleaning up polling interval');
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
-    };
-  }, [refreshingCount, fetchOrders]);
+  const fetchWithCurrentFilters = useCallback(async () => {
+    cursorHistoryRef.current = [];
+    setCurrentCursor(null);
+    setDirection('next');
+    await fetchOrders(null, 'next');
+  }, [fetchOrders]);
 
   const nextPage = useCallback(() => {
-    if (paging?.has_next) {
-      setOffset((prev) => prev + limit);
+    if (paging?.has_next && paging.next_cursor) {
+      if (paging.current_cursor) {
+        cursorHistoryRef.current.push(paging.current_cursor);
+      }
+      setCurrentCursor(paging.next_cursor);
+      setDirection('next');
+      fetchOrders(paging.next_cursor, 'next');
     }
-  }, [paging, limit]);
+  }, [paging, fetchOrders]);
 
   const prevPage = useCallback(() => {
     if (paging?.has_prev) {
-      setOffset((prev) => Math.max(0, prev - limit));
+      const historyLength = cursorHistoryRef.current.length;
+      if (historyLength > 0) {
+        const prevCursor = cursorHistoryRef.current.pop();
+        setCurrentCursor(prevCursor || null);
+        setDirection('next');
+        fetchOrders(prevCursor || null, 'next');
+      } else if (paging.prev_cursor) {
+        setCurrentCursor(paging.prev_cursor);
+        setDirection('prev');
+        fetchOrders(paging.prev_cursor, 'prev');
+      }
     }
-  }, [paging, limit]);
+  }, [paging, fetchOrders]);
 
-  const goToPage = useCallback((newOffset: number) => {
-    setOffset(Math.max(0, newOffset));
-  }, []);
+  const goToFirstPage = useCallback(() => {
+    cursorHistoryRef.current = [];
+    setCurrentCursor(null);
+    setDirection('next');
+    fetchOrders(null, 'next');
+  }, [fetchOrders]);
 
   return {
     orders,
@@ -149,10 +157,11 @@ export function useMLOrders({
     loading,
     error,
     cacheWarning,
-    refreshingCount,
-    refetch: fetchOrders,
+    skuFilter,
+    setSkuFilter,
+    fetch: fetchWithCurrentFilters,
     nextPage,
     prevPage,
-    goToPage,
+    goToFirstPage,
   };
 }

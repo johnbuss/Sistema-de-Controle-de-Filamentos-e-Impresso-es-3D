@@ -159,15 +159,20 @@ export interface MLOrderFull extends FirebaseOrder {
 
 /**
  * Resposta paginada da API /api/ml-orders
+ * Suporta paginação por cursor (eficiente) ou offset (legacy)
  */
 export interface MLOrdersResponse {
   orders: MLOrderFull[];
   paging: {
     total: number;
     limit: number;
-    offset: number;
+    offset: number;              // Legacy - mantido para compatibilidade
     has_next: boolean;
     has_prev: boolean;
+    // Cursor-based pagination
+    next_cursor?: string;        // Cursor para próxima página
+    prev_cursor?: string;        // Cursor para página anterior
+    current_cursor?: string;     // Cursor atual
   };
   cache_warning?: string;        // Warning se usando cache por falha da API
   synced_at?: number;            // Última sincronização

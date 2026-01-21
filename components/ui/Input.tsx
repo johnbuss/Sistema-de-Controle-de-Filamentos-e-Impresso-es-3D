@@ -1,66 +1,57 @@
-import { InputHTMLAttributes, forwardRef } from 'react';
+import * as React from "react"
+import { cn } from "@/lib/utils"
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
-  label?: string;
-  error?: string;
-  helperText?: string;
+export interface InputProps
+  extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string
+  error?: string
+  helperText?: string
 }
 
-const Input = forwardRef<HTMLInputElement, InputProps>(
-  (
-    {
-      label,
-      error,
-      helperText,
-      className = '',
-      type = 'text',
-      id,
-      ...props
-    },
-    ref
-  ) => {
-    const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
+const Input = React.forwardRef<HTMLInputElement, InputProps>(
+  ({ className, type, label, error, helperText, id, ...props }, ref) => {
+    const inputId = id || label?.toLowerCase().replace(/\s+/g, '-')
+
+    const input = (
+      <input
+        type={type}
+        id={inputId}
+        className={cn(
+          "flex h-10 w-full rounded-md border border-[hsl(var(--input))] bg-[hsl(var(--background))] px-3 py-2 text-sm ring-offset-[hsl(var(--background))] file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+          error && "border-[hsl(var(--destructive))] focus-visible:ring-[hsl(var(--destructive))]",
+          className
+        )}
+        ref={ref}
+        {...props}
+      />
+    )
+
+    if (!label && !error && !helperText) {
+      return input
+    }
 
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
           <label
             htmlFor={inputId}
-            className="text-sm font-medium text-[var(--text-secondary)]"
+            className="text-sm font-medium text-[hsl(var(--foreground))]"
           >
             {label}
           </label>
         )}
-        <input
-          ref={ref}
-          id={inputId}
-          type={type}
-          className={`
-            px-3 py-2 rounded-lg
-            bg-[var(--surface-raised)]
-            border border-[var(--border-secondary)]
-            text-[var(--text-primary)]
-            placeholder:text-[var(--text-muted)]
-            transition-all duration-200
-            focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent
-            hover:border-[var(--border-accent)]
-            disabled:opacity-50 disabled:cursor-not-allowed
-            ${error ? 'border-[var(--accent-danger)] focus:ring-[var(--accent-danger)]' : ''}
-            ${className}
-          `}
-          {...props}
-        />
+        {input}
         {error && (
-          <span className="text-xs text-[var(--accent-danger)]">{error}</span>
+          <span className="text-xs text-[hsl(var(--destructive))]">{error}</span>
         )}
         {helperText && !error && (
-          <span className="text-xs text-[var(--text-muted)]">{helperText}</span>
+          <span className="text-xs text-[hsl(var(--muted-foreground))]">{helperText}</span>
         )}
       </div>
-    );
+    )
   }
-);
+)
+Input.displayName = "Input"
 
-Input.displayName = 'Input';
-
-export default Input;
+export { Input }
+export default Input

@@ -1,18 +1,19 @@
-'use client';
+"use client"
 
-import { useState } from 'react';
-import Card, { CardHeader, CardContent } from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
-import Badge from '@/components/ui/Badge';
-import type { Filament } from '@/types';
+import { useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
+import { Button } from "@/components/ui/Button"
+import { Input } from "@/components/ui/Input"
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table"
+import { Badge } from "@/components/ui/Badge"
+import { Plus, Trash2 } from "lucide-react"
+import type { Filament } from "@/types"
 
 interface FilamentosSectionProps {
-  filaments: Filament[];
-  onAdd: (filament: Omit<Filament, 'id' | 'createdAt'>) => Promise<string>;
-  onUpdate: (id: string, filament: Partial<Filament>) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  filaments: Filament[]
+  onAdd: (filament: Omit<Filament, "id" | "createdAt">) => Promise<string>
+  onUpdate: (id: string, filament: Partial<Filament>) => Promise<void>
+  onDelete: (id: string) => Promise<void>
 }
 
 export default function FilamentosSection({
@@ -22,22 +23,22 @@ export default function FilamentosSection({
   onDelete,
 }: FilamentosSectionProps) {
   const [formData, setFormData] = useState({
-    cor: '',
-    material: '',
-    marca: '',
-    precoKg: '',
-    qtdComprada: '',
-    estoqueKg: '',
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+    cor: "",
+    material: "",
+    marca: "",
+    precoKg: "",
+    qtdComprada: "",
+    estoqueKg: "",
+  })
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleAdd = async () => {
     if (!formData.cor) {
-      alert('Informe pelo menos a cor do filamento.');
-      return;
+      alert("Informe pelo menos a cor do filamento.")
+      return
     }
 
-    setIsSubmitting(true);
+    setIsSubmitting(true)
     try {
       await onAdd({
         cor: formData.cor,
@@ -46,34 +47,34 @@ export default function FilamentosSection({
         precoKg: parseFloat(formData.precoKg) || 0,
         qtdComprada: parseFloat(formData.qtdComprada) || 0,
         estoqueKg: parseFloat(formData.estoqueKg) || 0,
-      });
+      })
 
       setFormData({
-        cor: '',
-        material: '',
-        marca: '',
-        precoKg: '',
-        qtdComprada: '',
-        estoqueKg: '',
-      });
+        cor: "",
+        material: "",
+        marca: "",
+        precoKg: "",
+        qtdComprada: "",
+        estoqueKg: "",
+      })
     } finally {
-      setIsSubmitting(false);
+      setIsSubmitting(false)
     }
-  };
+  }
 
-  const totalComprado = filaments.reduce((sum, f) => sum + (f.qtdComprada || 0), 0);
-  const totalEstoque = filaments.reduce((sum, f) => sum + (f.estoqueKg || 0), 0);
+  const totalComprado = filaments.reduce((sum, f) => sum + (f.qtdComprada || 0), 0)
+  const totalEstoque = filaments.reduce((sum, f) => sum + (f.estoqueKg || 0), 0)
 
   return (
-    <Card variant="elevated">
-      <CardHeader
-        title="Filamentos"
-        subtitle="Gerencie o estoque de filamentos, cores e custos"
-      />
+    <Card>
+      <CardHeader>
+        <CardTitle>Filamentos</CardTitle>
+        <CardDescription>Gerencie o estoque de filamentos, cores e custos</CardDescription>
+      </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-6">
         {/* Form */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Input
             label="Cor"
             value={formData.cor}
@@ -118,88 +119,80 @@ export default function FilamentosSection({
           />
         </div>
 
-        <div className="flex justify-end mb-6">
+        <div className="flex justify-end">
           <Button onClick={handleAdd} isLoading={isSubmitting} disabled={isSubmitting}>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
+            <Plus className="w-4 h-4 mr-2" />
             Adicionar Filamento
           </Button>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-          <div className="p-4 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-secondary)]">
-            <div className="text-xs text-[var(--text-tertiary)] mb-1">Total Cadastrado</div>
-            <div className="text-2xl font-bold text-[var(--text-primary)]">{filaments.length}</div>
-            <div className="text-xs text-[var(--text-muted)] mt-1">filamentos</div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-lg bg-[hsl(var(--muted))]">
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mb-1">Total Cadastrado</div>
+            <div className="text-2xl font-bold">{filaments.length}</div>
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">filamentos</div>
           </div>
-          <div className="p-4 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-secondary)]">
-            <div className="text-xs text-[var(--text-tertiary)] mb-1">Total Comprado</div>
-            <div className="text-2xl font-bold text-[var(--text-primary)]">{totalComprado.toFixed(3)}</div>
-            <div className="text-xs text-[var(--text-muted)] mt-1">kg de filamento</div>
+          <div className="p-4 rounded-lg bg-[hsl(var(--muted))]">
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mb-1">Total Comprado</div>
+            <div className="text-2xl font-bold">{totalComprado.toFixed(3)}</div>
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">kg de filamento</div>
           </div>
-          <div className="p-4 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-secondary)]">
-            <div className="text-xs text-[var(--text-tertiary)] mb-1">Estoque Atual</div>
-            <div className="text-2xl font-bold text-[var(--text-primary)]">{totalEstoque.toFixed(3)}</div>
-            <div className="text-xs text-[var(--text-muted)] mt-1">kg disponível</div>
+          <div className="p-4 rounded-lg bg-[hsl(var(--muted))]">
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mb-1">Estoque Atual</div>
+            <div className="text-2xl font-bold">{totalEstoque.toFixed(3)}</div>
+            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">kg disponível</div>
           </div>
         </div>
 
         {/* Table */}
-        <div className="rounded-lg border border-[var(--border-primary)] overflow-hidden">
-          <Table>
-            <TableHeader>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Cor</TableHead>
+              <TableHead>Material</TableHead>
+              <TableHead>Marca</TableHead>
+              <TableHead>Preço/kg</TableHead>
+              <TableHead>Comprado</TableHead>
+              <TableHead>Estoque</TableHead>
+              <TableHead>Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filaments.length === 0 ? (
               <TableRow>
-                <TableHead>Cor</TableHead>
-                <TableHead>Material</TableHead>
-                <TableHead>Marca</TableHead>
-                <TableHead>Preço/kg</TableHead>
-                <TableHead>Comprado</TableHead>
-                <TableHead>Estoque</TableHead>
-                <TableHead>Ações</TableHead>
+                <TableCell colSpan={7} className="text-center py-8 text-[hsl(var(--muted-foreground))]">
+                  Nenhum filamento cadastrado ainda.
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filaments.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-[var(--text-muted)]">
-                    Nenhum filamento cadastrado ainda.
+            ) : (
+              filaments.map((f) => (
+                <TableRow key={f.id}>
+                  <TableCell className="font-semibold">{f.cor}</TableCell>
+                  <TableCell>{f.material || "-"}</TableCell>
+                  <TableCell>{f.marca || "-"}</TableCell>
+                  <TableCell>R$ {(f.precoKg || 0).toFixed(2)}</TableCell>
+                  <TableCell>{(f.qtdComprada || 0).toFixed(3)} kg</TableCell>
+                  <TableCell>
+                    <Badge variant={f.estoqueKg && f.estoqueKg < 0.5 ? "warning" : "secondary"}>
+                      {(f.estoqueKg || 0).toFixed(3)} kg
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      onClick={() => f.id && onDelete(f.id)}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
-              ) : (
-                filaments.map((f) => (
-                  <TableRow key={f.id}>
-                    <TableCell className="font-semibold text-[var(--text-primary)]">
-                      {f.cor}
-                    </TableCell>
-                    <TableCell>{f.material || '-'}</TableCell>
-                    <TableCell>{f.marca || '-'}</TableCell>
-                    <TableCell>R$ {(f.precoKg || 0).toFixed(2)}</TableCell>
-                    <TableCell>{(f.qtdComprada || 0).toFixed(3)} kg</TableCell>
-                    <TableCell>
-                      <Badge variant={f.estoqueKg && f.estoqueKg < 0.5 ? 'warning' : 'default'}>
-                        {(f.estoqueKg || 0).toFixed(3)} kg
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        onClick={() => f.id && onDelete(f.id)}
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+              ))
+            )}
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
-  );
+  )
 }
