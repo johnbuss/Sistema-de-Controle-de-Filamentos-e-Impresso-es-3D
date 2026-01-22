@@ -1,41 +1,23 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { useFilaments } from "@/hooks/useFilaments"
 import FilamentosSection from "@/components/sections/FilamentosSection"
 import type { Filament } from "@/types"
 
 export default function FilamentosPage() {
-  const [filaments, setFilaments] = useState<Filament[]>([])
+  const { filaments, loading, create, update, delete: remove } = useFilaments()
 
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "filaments"), (snapshot) => {
-      const filamentList = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Filament[]
-      setFilaments(filamentList)
-    })
-
-    return () => unsubscribe()
-  }, [])
-
-  const handleAdd = async (filament: Omit<Filament, "id" | "createdAt">) => {
-    const docRef = await addDoc(collection(db, "filaments"), {
-      ...filament,
-      createdAt: Date.now(),
-    })
-    return docRef.id
+  const handleAdd = async (filament: Omit<Filament, "id" | "created_at" | "updated_at">) => {
+    await create(filament)
   }
 
   const handleUpdate = async (id: string, filament: Partial<Filament>) => {
-    await updateDoc(doc(db, "filaments", id), filament)
+    await update(id, filament)
   }
 
   const handleDelete = async (id: string) => {
     if (!confirm("Tem certeza que deseja excluir este filamento?")) return
-    await deleteDoc(doc(db, "filaments", id))
+    await remove(id)
   }
 
   return (
