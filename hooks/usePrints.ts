@@ -65,11 +65,17 @@ export function usePrints(limitCount = 100) {
     if (error) throw error
   }, [supabase])
 
+  const removePrint = useCallback(async (id: string) => {
+    const { error } = await supabase.from('prints').delete().eq('id', id)
+    if (error) throw error
+  }, [supabase])
+
   return {
     prints,
     loading,
     error,
     fetch: fetchPrints,
     create: createPrint,
+    remove: removePrint,
   }
 }

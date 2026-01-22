@@ -1,8 +1,7 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
-import { collection, onSnapshot, addDoc, deleteDoc, doc, query, orderBy } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { useState, useMemo } from "react"
+import { usePrints } from "@/hooks/usePrints"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
@@ -19,9 +18,9 @@ import {
   Timer,
   TrendingUp,
 } from "lucide-react"
-import type { Print, PrintStatus, Printer as PrinterType } from "@/types"
+import type { PrintStatus } from "@/types"
 
-const PRINTERS: { value: PrinterType; label: string }[] = [
+const PRINTERS: { value: string; label: string }[] = [
   { value: "bambu_a1_1", label: "Bambu A1 #1" },
   { value: "bambu_a1_2", label: "Bambu A1 #2" },
   { value: "bambu_a1_3", label: "Bambu A1 #3" },
@@ -31,45 +30,29 @@ const PRINTERS: { value: PrinterType; label: string }[] = [
 const STATUS_CONFIG: Record<PrintStatus, { label: string; variant: "success" | "destructive" | "warning" }> = {
   sucesso: { label: "Sucesso", variant: "success" },
   erro: { label: "Erro", variant: "destructive" },
-  erroparcial: { label: "Erro Parcial", variant: "warning" },
+  erro_parcial: { label: "Erro Parcial", variant: "warning" },
 }
 
 export default function RegistroPage() {
-  const [prints, setPrints] = useState<Print[]>([])
-  const [loading, setLoading] = useState(true)
+  const { prints, loading, create, remove } = usePrints()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [formData, setFormData] = useState({
-    nome: "",
-    impressora: "bambu_a1_1" as PrinterType,
-    cor: "",
-    gramas: "",
-    tempoMin: "",
+    product_sku: "",
+    printer_id: "",
+    color: "",
+    grams: "",
+    time_minutes: "",
     status: "sucesso" as PrintStatus,
-    falhas: "0",
   })
-
-  useEffect(() => {
-    const q = query(collection(db, "prints"), orderBy("createdAt", "desc"))
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const printList = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Print[]
-      setPrints(printList)
-      setLoading(false)
-    })
-
-    return () => unsubscribe()
-  }, [])
 
   // Calculate stats
   const stats = useMemo(() => {
     const totalPrints = prints.length
-    const totalGrams = prints.reduce((sum, p) => sum + (p.gramas || 0), 0)
-    const totalMinutes = prints.reduce((sum, p) => sum + (p.tempoMin || 0), 0)
+    const totalGrams = prints.reduce((sum, p) => sum + (p.grams || 0), 0)
+    const totalMinutes = prints.reduce((sum, p) => sum + (p.time_minutes || 0), 0)
     const successCount = prints.filter((p) => p.status === "sucesso").length
-    const failureCount = prints.filter((p) => p.status === "erro" || p.status === "erroparcial").length
+    const failureCount = prints.filter((p) => p.status === "erro" || p.status === "erro_parcial").length
     const successRate = totalPrints > 0 ? (successCount / totalPrints) * 100 : 0
 
     return {
@@ -83,35 +66,31 @@ export default function RegistroPage() {
   }, [prints])
 
   const handleSubmit = async () => {
-    if (!formData.nome || !formData.gramas || !formData.tempoMin) {
+    if (!formData.product_sku || !formData.grams || !formData.time_minutes) {
       alert("Preencha todos os campos obrigatórios")
       return
     }
 
     setIsSubmitting(true)
     try {
-      const falhas = parseInt(formData.falhas) || 0
-      const status: PrintStatus = falhas === 0 ? "sucesso" : falhas < 3 ? "erroparcial" : "erro"
-
-      await addDoc(collection(db, "prints"), {
-        nome: formData.nome,
-        impressora: formData.impressora,
-        cor: formData.cor,
-        gramas: parseFloat(formData.gramas),
-        tempoMin: parseFloat(formData.tempoMin),
-        status,
-        custoEnergia: calculateEnergyCost(parseFloat(formData.tempoMin)),
-        createdAt: Date.now(),
+      await create({
+        product_sku: formData.product_sku,
+        printer_id: formData.printer_id || "bambu_a1_1",
+        color: formData.color,
+        grams: parseFloat(formData.grams),
+        time_minutes: parseInt(formData.time_minutes),
+        status: formData.status,
+        energy_cost: calculateEnergyCost(parseInt(formData.time_minutes)),
+        order_id: null,
       })
 
       setFormData({
-        nome: "",
-        impressora: "bambu_a1_1",
-        cor: "",
-        gramas: "",
-        tempoMin: "",
+        product_sku: "",
+        printer_id: "",
+        color: "",
+        grams: "",
+        time_minutes: "",
         status: "sucesso",
-        falhas: "0",
       })
     } catch (error) {
       console.error("Error adding print:", error)
@@ -123,9 +102,8 @@ export default function RegistroPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Tem certeza que deseja excluir este registro?")) return
-
     try {
-      await deleteDoc(doc(db, "prints", id))
+      await remove(id)
     } catch (error) {
       console.error("Error deleting print:", error)
     }
@@ -145,9 +123,9 @@ export default function RegistroPage() {
     return `${hours}h ${mins}min`
   }
 
-  const formatDate = (timestamp?: number) => {
-    if (!timestamp) return "-"
-    return new Date(timestamp).toLocaleDateString("pt-BR", {
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return "-"
+    return new Date(dateStr).toLocaleDateString("pt-BR", {
       day: "2-digit",
       month: "2-digit",
       year: "2-digit",
@@ -231,17 +209,18 @@ export default function RegistroPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Input
               label="Nome/SKU *"
-              value={formData.nome}
-              onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+              value={formData.product_sku}
+              onChange={(e) => setFormData({ ...formData, product_sku: e.target.value })}
               placeholder="Ex: 3D-VASO-P"
             />
             <div className="space-y-2">
               <label className="text-sm font-medium">Impressora</label>
               <select
-                value={formData.impressora}
-                onChange={(e) => setFormData({ ...formData, impressora: e.target.value as PrinterType })}
+                value={formData.printer_id}
+                onChange={(e) => setFormData({ ...formData, printer_id: e.target.value })}
                 className="w-full h-10 px-3 rounded-md border border-[hsl(var(--input))] bg-[hsl(var(--background))]"
               >
+                <option value="">Selecione...</option>
                 {PRINTERS.map((p) => (
                   <option key={p.value} value={p.value}>
                     {p.label}
@@ -251,35 +230,38 @@ export default function RegistroPage() {
             </div>
             <Input
               label="Cor"
-              value={formData.cor}
-              onChange={(e) => setFormData({ ...formData, cor: e.target.value })}
+              value={formData.color}
+              onChange={(e) => setFormData({ ...formData, color: e.target.value })}
               placeholder="Ex: Branco"
             />
             <Input
               label="Gramas *"
               type="number"
               step="0.1"
-              value={formData.gramas}
-              onChange={(e) => setFormData({ ...formData, gramas: e.target.value })}
+              value={formData.grams}
+              onChange={(e) => setFormData({ ...formData, grams: e.target.value })}
               placeholder="0.0"
             />
             <Input
               label="Tempo (min) *"
               type="number"
               step="1"
-              value={formData.tempoMin}
-              onChange={(e) => setFormData({ ...formData, tempoMin: e.target.value })}
+              value={formData.time_minutes}
+              onChange={(e) => setFormData({ ...formData, time_minutes: e.target.value })}
               placeholder="0"
             />
-            <Input
-              label="Número de Falhas"
-              type="number"
-              step="1"
-              min="0"
-              value={formData.falhas}
-              onChange={(e) => setFormData({ ...formData, falhas: e.target.value })}
-              placeholder="0"
-            />
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Status</label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value as PrintStatus })}
+                className="w-full h-10 px-3 rounded-md border border-[hsl(var(--input))] bg-[hsl(var(--background))]"
+              >
+                <option value="sucesso">Sucesso</option>
+                <option value="erro">Erro</option>
+                <option value="erro_parcial">Erro Parcial</option>
+              </select>
+            </div>
             <div className="flex items-end lg:col-span-2">
               <Button onClick={handleSubmit} isLoading={isSubmitting} disabled={isSubmitting} className="w-full sm:w-auto">
                 <Plus className="w-4 h-4 mr-2" />
@@ -328,15 +310,15 @@ export default function RegistroPage() {
                 prints.map((print) => (
                   <TableRow key={print.id}>
                     <TableCell className="whitespace-nowrap text-sm">
-                      {formatDate(print.createdAt)}
+                      {formatDate(print.created_at)}
                     </TableCell>
-                    <TableCell className="font-semibold">{print.nome}</TableCell>
+                    <TableCell className="font-semibold">{print.product_sku}</TableCell>
                     <TableCell>
-                      {PRINTERS.find((p) => p.value === print.impressora)?.label || print.impressora}
+                      {PRINTERS.find((p) => p.value === print.printer_id)?.label || print.printer_id}
                     </TableCell>
-                    <TableCell>{print.cor || "-"}</TableCell>
-                    <TableCell>{print.gramas}g</TableCell>
-                    <TableCell>{formatDuration(print.tempoMin)}</TableCell>
+                    <TableCell>{print.color || "-"}</TableCell>
+                    <TableCell>{print.grams}g</TableCell>
+                    <TableCell>{formatDuration(print.time_minutes)}</TableCell>
                     <TableCell>
                       <Badge variant={STATUS_CONFIG[print.status].variant}>
                         {print.status === "sucesso" ? (
@@ -347,7 +329,7 @@ export default function RegistroPage() {
                         {STATUS_CONFIG[print.status].label}
                       </Badge>
                     </TableCell>
-                    <TableCell>R$ {(print.custoEnergia || 0).toFixed(2)}</TableCell>
+                    <TableCell>R$ {(print.energy_cost || 0).toFixed(2)}</TableCell>
                     <TableCell>
                       <Button
                         variant="destructive"
