@@ -1,46 +1,31 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { createClient } from "@/lib/supabase/client"
+import type { Printer } from "@/types"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import {
-  Printer,
+  Printer as PrinterIcon,
   Plus,
   Trash2,
   Power,
   PowerOff,
   Settings,
   Activity,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
 } from "lucide-react"
 
-interface PrinterDevice {
-  id?: string
-  name: string
-  model: string
-  status: "online" | "offline" | "printing" | "error"
-  currentJob?: string
-  totalPrints: number
-  totalHours: number
-  lastMaintenance?: number
-  createdAt?: number
-}
-
-const STATUS_CONFIG: Record<PrinterDevice["status"], { label: string; variant: "success" | "secondary" | "info" | "destructive"; icon: typeof Power }> = {
-  online: { label: "Online", variant: "success", icon: Power },
-  offline: { label: "Offline", variant: "secondary", icon: PowerOff },
-  printing: { label: "Imprimindo", variant: "info", icon: Activity },
-  error: { label: "Erro", variant: "destructive", icon: AlertTriangle },
+const STATUS_CONFIG: Record<Printer["status"], { label: string; variant: "success" | "secondary" | "info" | "warning"; icon: typeof Power }> = {
+  disponivel: { label: "Disponível", variant: "success", icon: Power },
+  imprimindo: { label: "Imprimindo", variant: "info", icon: Activity },
+  manutencao: { label: "Manutenção", variant: "warning", icon: Settings },
 }
 
 export default function ImpressorasPage() {
-  const [printers, setPrinters] = useState<PrinterDevice[]>([])
+  const supabase = createClient()
+  const [printers, setPrinters] = useState<Printer[]>([])
   const [loading, setLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showForm, setShowForm] = useState(false)
@@ -51,17 +36,30 @@ export default function ImpressorasPage() {
   })
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "printers"), (snapshot) => {
-      const printerList = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as PrinterDevice[]
-      setPrinters(printerList)
+    // Initial fetch
+    const fetchPrinters = async () => {
+      const { data } = await supabase
+        .from('printers')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (data) setPrinters(data)
       setLoading(false)
-    })
+    }
+    fetchPrinters()
 
-    return () => unsubscribe()
-  }, [])
+    // Real-time subscription
+    const channel = supabase
+      .channel('printers_changes')
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'printers' },
+        () => fetchPrinters()
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [supabase])
 
   const handleAdd = async () => {
     if (!formData.name || !formData.model) {
@@ -71,15 +69,11 @@ export default function ImpressorasPage() {
 
     setIsSubmitting(true)
     try {
-      await addDoc(collection(db, "printers"), {
+      await supabase.from('printers').insert({
         name: formData.name,
         model: formData.model,
-        status: "offline",
-        totalPrints: 0,
-        totalHours: 0,
-        createdAt: Date.now(),
+        status: 'disponivel' as const,
       })
-
       setFormData({ name: "", model: "" })
       setShowForm(false)
     } catch (error) {
@@ -91,31 +85,25 @@ export default function ImpressorasPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Tem certeza que deseja excluir esta impressora?")) return
-
     try {
-      await deleteDoc(doc(db, "printers", id))
+      await supabase.from('printers').delete().eq('id', id)
     } catch (error) {
       console.error("Error deleting printer:", error)
     }
   }
 
-  const toggleStatus = async (printer: PrinterDevice) => {
-    if (!printer.id) return
-
-    const newStatus = printer.status === "online" ? "offline" : "online"
-
+  const toggleStatus = async (printer: Printer) => {
+    const newStatus: Printer['status'] = printer.status === "disponivel" ? "manutencao" : "disponivel"
     try {
-      await updateDoc(doc(db, "printers", printer.id), {
-        status: newStatus,
-      })
+      await supabase.from('printers').update({ status: newStatus }).eq('id', printer.id)
     } catch (error) {
       console.error("Error updating printer status:", error)
     }
   }
 
-  const formatDate = (timestamp?: number) => {
-    if (!timestamp) return "Nunca"
-    return new Date(timestamp).toLocaleDateString("pt-BR", {
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return "Nunca"
+    return new Date(dateString).toLocaleDateString("pt-BR", {
       day: "2-digit",
       month: "2-digit",
       year: "2-digit",
@@ -123,10 +111,8 @@ export default function ImpressorasPage() {
   }
 
   // Calculate stats
-  const onlinePrinters = printers.filter((p) => p.status === "online" || p.status === "printing")
-  const printingPrinters = printers.filter((p) => p.status === "printing")
-  const totalPrints = printers.reduce((sum, p) => sum + (p.totalPrints || 0), 0)
-  const totalHours = printers.reduce((sum, p) => sum + (p.totalHours || 0), 0)
+  const availablePrinters = printers.filter((p) => p.status === "disponivel")
+  const printingPrinters = printers.filter((p) => p.status === "imprimindo")
 
   return (
     <div className="space-y-6">
@@ -150,7 +136,7 @@ export default function ImpressorasPage() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between mb-2">
               <div className="text-xs text-[hsl(var(--muted-foreground))]">Total de Impressoras</div>
-              <Printer className="h-4 w-4 text-[hsl(var(--muted-foreground))]" />
+              <PrinterIcon className="h-4 w-4 text-[hsl(var(--muted-foreground))]" />
             </div>
             <div className="text-2xl font-bold">{printers.length}</div>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">cadastradas</p>
@@ -160,11 +146,11 @@ export default function ImpressorasPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-[hsl(var(--muted-foreground))]">Online</div>
+              <div className="text-xs text-[hsl(var(--muted-foreground))]">Disponíveis</div>
               <Power className="h-4 w-4 text-[hsl(var(--success))]" />
             </div>
-            <div className="text-2xl font-bold text-[hsl(var(--success))]">{onlinePrinters.length}</div>
-            <p className="text-xs text-[hsl(var(--muted-foreground))]">disponíveis</p>
+            <div className="text-2xl font-bold text-[hsl(var(--success))]">{availablePrinters.length}</div>
+            <p className="text-xs text-[hsl(var(--muted-foreground))]">prontas para uso</p>
           </CardContent>
         </Card>
 
@@ -182,11 +168,11 @@ export default function ImpressorasPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-[hsl(var(--muted-foreground))]">Horas Totais</div>
-              <Clock className="h-4 w-4 text-[hsl(var(--warning))]" />
+              <div className="text-xs text-[hsl(var(--muted-foreground))]">Em Manutenção</div>
+              <Settings className="h-4 w-4 text-[hsl(var(--warning))]" />
             </div>
-            <div className="text-2xl font-bold text-[hsl(var(--warning))]">{totalHours.toFixed(0)}h</div>
-            <p className="text-xs text-[hsl(var(--muted-foreground))}">{totalPrints} impressões</p>
+            <div className="text-2xl font-bold text-[hsl(var(--warning))]">{printers.filter(p => p.status === "manutencao").length}</div>
+            <p className="text-xs text-[hsl(var(--muted-foreground))]">indisponíveis</p>
           </CardContent>
         </Card>
       </div>
@@ -234,7 +220,7 @@ export default function ImpressorasPage() {
       ) : printers.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <Printer className="h-12 w-12 mx-auto mb-4 text-[hsl(var(--muted-foreground))] opacity-50" />
+            <PrinterIcon className="h-12 w-12 mx-auto mb-4 text-[hsl(var(--muted-foreground))] opacity-50" />
             <p className="text-[hsl(var(--muted-foreground))]">Nenhuma impressora cadastrada</p>
             <Button className="mt-4" onClick={() => setShowForm(true)}>
               <Plus className="w-4 h-4 mr-2" />
@@ -250,7 +236,7 @@ export default function ImpressorasPage() {
 
             return (
               <Card key={printer.id} className="overflow-hidden">
-                <div className={`h-1 ${printer.status === "printing" ? "bg-[hsl(var(--info))]" : printer.status === "online" ? "bg-[hsl(var(--success))]" : printer.status === "error" ? "bg-[hsl(var(--destructive))]" : "bg-[hsl(var(--muted))]"}`} />
+                <div className={`h-1 ${printer.status === "imprimindo" ? "bg-[hsl(var(--info))]" : printer.status === "disponivel" ? "bg-[hsl(var(--success))]" : "bg-[hsl(var(--warning))]"}`} />
                 <CardHeader className="pb-2">
                   <div className="flex items-start justify-between">
                     <div>
@@ -264,48 +250,33 @@ export default function ImpressorasPage() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  {printer.currentJob && printer.status === "printing" && (
-                    <div className="mb-4 p-3 rounded-lg bg-[hsl(var(--info))]/10 border border-[hsl(var(--info))]/30">
-                      <div className="flex items-center gap-2 text-sm">
-                        <Activity className="h-4 w-4 text-[hsl(var(--info))] animate-pulse" />
-                        <span className="font-medium">Imprimindo:</span>
-                        <span className="text-[hsl(var(--muted-foreground))]">{printer.currentJob}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <div className="text-xs text-[hsl(var(--muted-foreground))]">Impressões</div>
-                      <div className="text-lg font-semibold">{printer.totalPrints || 0}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs text-[hsl(var(--muted-foreground))]">Horas de Uso</div>
-                      <div className="text-lg font-semibold">{(printer.totalHours || 0).toFixed(1)}h</div>
-                    </div>
-                  </div>
-
                   <div className="flex items-center justify-between text-xs text-[hsl(var(--muted-foreground))] mb-4">
-                    <span>Última manutenção:</span>
-                    <span>{formatDate(printer.lastMaintenance)}</span>
+                    <span>Cadastrada em:</span>
+                    <span>{formatDate(printer.created_at)}</span>
                   </div>
 
                   <div className="flex gap-2">
                     <Button
-                      variant={printer.status === "online" ? "outline" : "default"}
+                      variant={printer.status === "disponivel" ? "outline" : "default"}
                       size="sm"
                       className="flex-1"
                       onClick={() => toggleStatus(printer)}
+                      disabled={printer.status === "imprimindo"}
                     >
-                      {printer.status === "online" ? (
+                      {printer.status === "disponivel" ? (
                         <>
                           <PowerOff className="h-4 w-4 mr-1" />
-                          Desligar
+                          Manutenção
+                        </>
+                      ) : printer.status === "manutencao" ? (
+                        <>
+                          <Power className="h-4 w-4 mr-1" />
+                          Disponível
                         </>
                       ) : (
                         <>
-                          <Power className="h-4 w-4 mr-1" />
-                          Ligar
+                          <Activity className="h-4 w-4 mr-1" />
+                          Imprimindo...
                         </>
                       )}
                     </Button>
@@ -315,7 +286,7 @@ export default function ImpressorasPage() {
                     <Button
                       variant="destructive"
                       size="icon"
-                      onClick={() => printer.id && handleDelete(printer.id)}
+                      onClick={() => handleDelete(printer.id)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
