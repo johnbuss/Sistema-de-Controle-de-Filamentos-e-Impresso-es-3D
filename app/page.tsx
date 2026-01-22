@@ -1,73 +1,71 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore"
-import { db } from "@/lib/firebase"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
 import { Badge } from "@/components/ui/Badge"
 import { KPICard } from "@/components/ui/KPICard"
 import { AreaChart, BarChart, PieChart } from "@/components/charts"
-import type { Filament, Product, Print } from "@/types"
+import type { MLBillingData } from "@/types"
 import {
   Package,
   Printer,
   TrendingUp,
   Box,
-  DollarSign,
   AlertTriangle,
   CheckCircle2,
   Clock,
   Activity,
+  RefreshCw,
 } from "lucide-react"
-import { useMLOrders } from "@/hooks/useMLOrders"
+import { useFilaments } from "@/hooks/useFilaments"
+import { useProducts } from "@/hooks/useProducts"
+import { usePrints } from "@/hooks/usePrints"
+import { useOrders } from "@/hooks/useOrders"
 
 export default function DashboardPage() {
-  const [filaments, setFilaments] = useState<Filament[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [prints, setPrints] = useState<Print[]>([])
+  const { filaments } = useFilaments()
+  const { products } = useProducts()
+  const { prints } = usePrints()
+  const { orders, paging } = useOrders({ limit: 100 })
 
-  const { orders, paging, fetch: fetchOrders } = useMLOrders({ limit: 50 })
+  const [billing, setBilling] = useState<MLBillingData[]>([])
+  const [billingLoading, setBillingLoading] = useState(true)
 
   useEffect(() => {
-    // Fetch ML orders on mount
-    fetchOrders()
-
-    const unsubFilaments = onSnapshot(collection(db, "filaments"), (snapshot) => {
-      setFilaments(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Filament))
-      )
-    })
-
-    const unsubProducts = onSnapshot(collection(db, "products"), (snapshot) => {
-      setProducts(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Product))
-      )
-    })
-
-    const unsubPrints = onSnapshot(
-      query(collection(db, "prints"), orderBy("createdAt", "desc"), limit(100)),
-      (snapshot) => {
-        setPrints(
-          snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Print))
-        )
+    async function fetchBilling() {
+      try {
+        const res = await fetch('/api/ml-billing')
+        if (res.ok) {
+          const data = await res.json()
+          setBilling(data.periods || [])
+        }
+      } catch (error) {
+        console.error('Failed to fetch billing:', error)
+      } finally {
+        setBillingLoading(false)
       }
-    )
-
-    return () => {
-      unsubFilaments()
-      unsubProducts()
-      unsubPrints()
     }
+    fetchBilling()
   }, [])
 
-  // Calculate KPIs
-  const totalFilamentKg = filaments.reduce((sum, f) => sum + (f.qtdComprada || 0), 0)
-  const stockKg = filaments.reduce((sum, f) => sum + (f.estoqueKg || 0), 0)
-  const usedKg = totalFilamentKg - stockKg
-  const products3D = products.filter((p) => p.is3d)
+  const billing30d = billing.find(b => b.period_type === '30d')
+  const billingMonth = billing.find(b => b.period_type === 'month')
+  const billingYear = billing.find(b => b.period_type === 'year')
 
-  // Calculate revenue from orders
-  const totalRevenue = orders.reduce((sum, o) => sum + (o.ml_data?.price || 0) * (o.ml_data?.quantity || 1), 0)
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(value)
+  }
+
+  // Calculate KPIs
+  const totalFilamentKg = filaments.reduce((sum, f) => sum + (f.purchased_kg || 0), 0)
+  const stockKg = filaments.reduce((sum, f) => sum + (f.stock_kg || 0), 0)
+  const usedKg = totalFilamentKg - stockKg
+  const products3D = products.filter((p) => p.is_3d)
+
+  // Calculate 3D orders
   const orders3D = orders.filter((o) => o.sku?.toUpperCase().includes("3D"))
 
   // Status distribution for pie chart
@@ -88,18 +86,18 @@ export default function DashboardPage() {
   // Filament stock by color for bar chart
   const filamentByColor = useMemo(() => {
     return filaments
-      .filter((f) => f.estoqueKg && f.estoqueKg > 0)
-      .sort((a, b) => (b.estoqueKg || 0) - (a.estoqueKg || 0))
+      .filter((f) => f.stock_kg && f.stock_kg > 0)
+      .sort((a, b) => (b.stock_kg || 0) - (a.stock_kg || 0))
       .slice(0, 8)
       .map((f) => ({
-        name: f.cor?.substring(0, 10) || "N/A",
-        value: f.estoqueKg || 0,
+        name: f.color?.substring(0, 10) || "N/A",
+        value: f.stock_kg || 0,
       }))
   }, [filaments])
 
   // Low stock alerts
-  const lowStockFilaments = filaments.filter((f) => f.estoqueKg && f.estoqueKg < 0.5)
-  const lowStockProducts = products.filter((p) => p.estoque && p.estoque < 5)
+  const lowStockFilaments = filaments.filter((f) => f.stock_kg && f.stock_kg < 0.5)
+  const lowStockProducts = products.filter((p) => p.stock && p.stock < 5)
 
   // Mock trend data (in production, this would come from historical data)
   const salesTrend = [
@@ -146,15 +144,95 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {/* Billing Cards */}
+      <div>
+        <h2 className="text-lg font-semibold mb-4">Faturamento</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* 30 Days */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
+                Últimos 30 dias
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {billingLoading ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">
+                    {formatCurrency(billing30d?.gross_amount || 0)}
+                  </div>
+                  <div className="text-sm text-[hsl(var(--success))]">
+                    Líquido: {formatCurrency(billing30d?.net_amount || 0)}
+                  </div>
+                  <div className="text-xs text-[hsl(var(--muted-foreground))] space-y-1">
+                    <div>Taxas ML: {formatCurrency(-(billing30d?.ml_fees || 0))}</div>
+                    <div>Frete: {formatCurrency(-(billing30d?.shipping_costs || 0))}</div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Month */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
+                Mês Atual
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {billingLoading ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">
+                    {formatCurrency(billingMonth?.gross_amount || 0)}
+                  </div>
+                  <div className="text-sm text-[hsl(var(--success))]">
+                    Líquido: {formatCurrency(billingMonth?.net_amount || 0)}
+                  </div>
+                  <div className="text-xs text-[hsl(var(--muted-foreground))] space-y-1">
+                    <div>Taxas ML: {formatCurrency(-(billingMonth?.ml_fees || 0))}</div>
+                    <div>Frete: {formatCurrency(-(billingMonth?.shipping_costs || 0))}</div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Year */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
+                Ano {new Date().getFullYear()}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {billingLoading ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">
+                    {formatCurrency(billingYear?.gross_amount || 0)}
+                  </div>
+                  <div className="text-sm text-[hsl(var(--success))]">
+                    Líquido: {formatCurrency(billingYear?.net_amount || 0)}
+                  </div>
+                  <div className="text-xs text-[hsl(var(--muted-foreground))] space-y-1">
+                    <div>Taxas ML: {formatCurrency(-(billingYear?.ml_fees || 0))}</div>
+                    <div>Frete: {formatCurrency(-(billingYear?.shipping_costs || 0))}</div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
       {/* Main KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KPICard
-          title="Receita Total"
-          value={`R$ ${totalRevenue.toFixed(2)}`}
-          icon={<DollarSign className="h-4 w-4" />}
-          variant="success"
-          trend={{ value: 12.5, label: "vs mês passado" }}
-        />
         <KPICard
           title="Pedidos ML"
           value={paging?.total || orders.length}
@@ -173,6 +251,12 @@ export default function DashboardPage() {
           value={products3D.length}
           icon={<Printer className="h-4 w-4" />}
           description={`${products.length} total cadastrados`}
+        />
+        <KPICard
+          title="Impressões"
+          value={prints.length}
+          icon={<Activity className="h-4 w-4" />}
+          description="registradas"
         />
       </div>
 
@@ -255,7 +339,7 @@ export default function DashboardPage() {
                   Ticket Médio
                 </div>
                 <p className="text-2xl font-bold text-[hsl(var(--info))]">
-                  R$ {orders.length > 0 ? (totalRevenue / orders.length).toFixed(2) : "0.00"}
+                  {formatCurrency(billing30d?.orders_count ? (billing30d.gross_amount / billing30d.orders_count) : 0)}
                 </p>
                 <p className="text-xs text-[hsl(var(--muted-foreground))]">por pedido</p>
               </div>
@@ -272,7 +356,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm">Firebase</span>
+              <span className="text-sm">Supabase</span>
               <Badge variant="success">Conectado</Badge>
             </div>
             <div className="flex items-center justify-between">
