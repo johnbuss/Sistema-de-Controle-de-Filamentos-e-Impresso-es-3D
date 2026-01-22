@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Setting } from '@/types'
+import type { Json } from '@/lib/supabase/types'
 
 interface SettingsMap {
   ml_connection?: {
@@ -38,8 +39,9 @@ export function useSettings() {
       if (error) throw error
 
       const settingsMap: SettingsMap = {}
-      data?.forEach((setting: Setting) => {
-        settingsMap[setting.key as keyof SettingsMap] = setting.value as any
+      ;(data as unknown as Setting[] | null)?.forEach((setting) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(settingsMap as any)[setting.key] = setting.value
       })
       setSettings(settingsMap)
     } catch (err) {
@@ -59,7 +61,7 @@ export function useSettings() {
   ) => {
     const { error } = await supabase
       .from('settings')
-      .upsert({ key, value })
+      .upsert({ key, value: value as unknown as Json })
 
     if (error) throw error
     setSettings(prev => ({ ...prev, [key]: value }))

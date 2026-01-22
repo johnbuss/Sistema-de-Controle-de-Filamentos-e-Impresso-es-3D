@@ -3,10 +3,12 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getValidAccessToken } from '@/lib/ml-token'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+function getSupabaseClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
+}
 
 interface MLOrder {
   id: number
@@ -54,6 +56,7 @@ function extractShippingDeadline(order: MLOrder): string | null {
 
 export async function GET() {
   try {
+    const supabase = getSupabaseClient()
     const accessToken = await getValidAccessToken()
 
     const userRes = await fetch('https://api.mercadolibre.com/users/me', {

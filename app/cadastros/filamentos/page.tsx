@@ -1,5 +1,7 @@
 "use client"
 
+export const dynamic = 'force-dynamic'
+
 import { useFilaments } from "@/hooks/useFilaments"
 import FilamentosSection from "@/components/sections/FilamentosSection"
 import type { Filament } from "@/types"

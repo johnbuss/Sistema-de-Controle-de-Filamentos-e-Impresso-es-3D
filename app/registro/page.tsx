@@ -1,5 +1,7 @@
 "use client"
 
+export const dynamic = 'force-dynamic'
+
 import { useState, useMemo } from "react"
 import { usePrints } from "@/hooks/usePrints"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"

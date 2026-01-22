@@ -1,6 +1,8 @@
 // app/configuracoes/page.tsx
 "use client"
 
+export const dynamic = 'force-dynamic'
+
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
@@ -12,12 +14,16 @@ import {
   Sliders,
   RefreshCw,
   Check,
+  History,
+  AlertTriangle,
 } from "lucide-react"
 
 export default function ConfiguracoesPage() {
   const { settings, loading, update } = useSettings()
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [syncingHistory, setSyncingHistory] = useState(false)
+  const [historyResult, setHistoryResult] = useState<{ success: boolean; message: string } | null>(null)
 
   // Local state for form
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system')
@@ -109,7 +115,20 @@ export default function ConfiguracoesPage() {
           )}
 
           <div className="flex gap-2 pt-4">
-            <Button variant="outline" onClick={() => window.location.href = '/api/ml-callback'}>
+            <Button variant="outline" onClick={async () => {
+              try {
+                const res = await fetch('/api/ml-auth')
+                const data = await res.json()
+                if (data.auth_url) {
+                  window.location.href = data.auth_url
+                } else {
+                  alert(data.error || 'Erro ao obter URL de autorização')
+                }
+              } catch (error) {
+                console.error('Erro:', error)
+                alert('Erro ao conectar com Mercado Livre')
+              }
+            }}>
               Reconectar conta
             </Button>
             <Button onClick={handleSync} disabled={syncing}>
@@ -120,6 +139,54 @@ export default function ConfiguracoesPage() {
               )}
               Sincronizar agora
             </Button>
+          </div>
+
+          {/* Full History Sync */}
+          <div className="border-t border-[hsl(var(--border))] pt-4 mt-4">
+            <div className="flex items-start gap-2 mb-3">
+              <AlertTriangle className="h-4 w-4 text-[hsl(var(--warning))] mt-0.5" />
+              <div className="text-sm text-[hsl(var(--muted-foreground))]">
+                <strong>Sincronização completa:</strong> Importa TODOS os pedidos do histórico do Mercado Livre.
+                Use apenas uma vez. Pode demorar vários minutos.
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                if (!confirm('Isso vai sincronizar TODOS os pedidos do histórico. Pode demorar vários minutos. Continuar?')) return
+                setSyncingHistory(true)
+                setHistoryResult(null)
+                try {
+                  const res = await fetch('/api/ml-sync-history', { method: 'POST' })
+                  const data = await res.json()
+                  if (data.success) {
+                    setHistoryResult({
+                      success: true,
+                      message: `Sincronizados ${data.total_synced} pedidos de ${data.total_found} encontrados.`
+                    })
+                  } else {
+                    setHistoryResult({ success: false, message: data.error || 'Erro desconhecido' })
+                  }
+                } catch (error) {
+                  setHistoryResult({ success: false, message: 'Erro ao conectar com o servidor' })
+                } finally {
+                  setSyncingHistory(false)
+                }
+              }}
+              disabled={syncingHistory}
+            >
+              {syncingHistory ? (
+                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <History className="h-4 w-4 mr-2" />
+              )}
+              {syncingHistory ? 'Sincronizando histórico...' : 'Sincronizar histórico completo'}
+            </Button>
+            {historyResult && (
+              <div className={`mt-2 text-sm ${historyResult.success ? 'text-[hsl(var(--success))]' : 'text-[hsl(var(--destructive))]'}`}>
+                {historyResult.message}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

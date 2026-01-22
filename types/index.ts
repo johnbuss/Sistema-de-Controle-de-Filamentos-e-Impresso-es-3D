@@ -34,7 +34,7 @@ export interface Order {
   title: string
   ml_data: MLCachedData
   ml_cached_at: string
-  internal_status: OrderStatus
+  internal_status: OrderStatus | null
   priority: number // 1-3
   shipping_deadline: string | null
   notes: string | null

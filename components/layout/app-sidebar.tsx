@@ -151,16 +151,6 @@ export function AppSidebar() {
           })}
         </nav>
       </ScrollArea>
-
-      {/* Footer Info */}
-      <div className="border-t border-[hsl(var(--border))] p-4">
-        <div className="rounded-lg bg-[hsl(var(--muted))] p-3">
-          <p className="text-xs font-medium mb-1">Sync Automático</p>
-          <p className="text-xs text-[hsl(var(--muted-foreground))]">
-            Pedidos sincronizam a cada 5 min
-          </p>
-        </div>
-      </div>
     </div>
   )
 }

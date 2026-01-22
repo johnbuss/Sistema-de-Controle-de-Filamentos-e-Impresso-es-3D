@@ -161,36 +161,6 @@ export default function VendasSection() {
           </div>
         )}
 
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-lg bg-[hsl(var(--muted))]">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-[hsl(var(--muted-foreground))]">Total de Vendas</div>
-              <DollarSign className="w-4 h-4 text-[hsl(var(--success))]" />
-            </div>
-            <div className="text-2xl font-bold">R$ {totalVendas.toFixed(2)}</div>
-            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">valor na página</div>
-          </div>
-          <div className="p-4 rounded-lg bg-[hsl(var(--info))]/10">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-[hsl(var(--muted-foreground))]">Selecionados</div>
-              <Package className="w-4 h-4 text-[hsl(var(--info))]" />
-            </div>
-            <div className="text-2xl font-bold text-[hsl(var(--info))]">{selectedIds.size}</div>
-            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">para adicionar à fila</div>
-          </div>
-          <div className="p-4 rounded-lg bg-[hsl(var(--muted))]">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-[hsl(var(--muted-foreground))]">Total de Pedidos</div>
-              <ShoppingCart className="w-4 h-4 text-[hsl(var(--muted-foreground))]" />
-            </div>
-            <div className="text-2xl font-bold">{paging?.total || 0}</div>
-            <div className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
-              {searchTerm ? `filtrado por "${searchTerm}"` : "sincronizados"}
-            </div>
-          </div>
-        </div>
-
         {/* Table */}
         <div className="rounded-lg border border-[hsl(var(--border))] overflow-hidden">
           {loading && orders.length === 0 ? (

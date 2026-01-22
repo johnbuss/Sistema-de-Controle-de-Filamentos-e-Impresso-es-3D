@@ -11,7 +11,7 @@ import type { Filament } from "@/types"
 
 interface FilamentosSectionProps {
   filaments: Filament[]
-  onAdd: (filament: Omit<Filament, "id" | "createdAt">) => Promise<string>
+  onAdd: (filament: Omit<Filament, "id" | "created_at" | "updated_at">) => Promise<void>
   onUpdate: (id: string, filament: Partial<Filament>) => Promise<void>
   onDelete: (id: string) => Promise<void>
 }
@@ -23,17 +23,17 @@ export default function FilamentosSection({
   onDelete,
 }: FilamentosSectionProps) {
   const [formData, setFormData] = useState({
-    cor: "",
+    color: "",
     material: "",
-    marca: "",
-    precoKg: "",
-    qtdComprada: "",
-    estoqueKg: "",
+    brand: "",
+    price_per_kg: "",
+    purchased_kg: "",
+    stock_kg: "",
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleAdd = async () => {
-    if (!formData.cor) {
+    if (!formData.color) {
       alert("Informe pelo menos a cor do filamento.")
       return
     }
@@ -41,29 +41,29 @@ export default function FilamentosSection({
     setIsSubmitting(true)
     try {
       await onAdd({
-        cor: formData.cor,
+        color: formData.color,
         material: formData.material,
-        marca: formData.marca,
-        precoKg: parseFloat(formData.precoKg) || 0,
-        qtdComprada: parseFloat(formData.qtdComprada) || 0,
-        estoqueKg: parseFloat(formData.estoqueKg) || 0,
+        brand: formData.brand,
+        price_per_kg: parseFloat(formData.price_per_kg) || 0,
+        purchased_kg: parseFloat(formData.purchased_kg) || 0,
+        stock_kg: parseFloat(formData.stock_kg) || 0,
       })
 
       setFormData({
-        cor: "",
+        color: "",
         material: "",
-        marca: "",
-        precoKg: "",
-        qtdComprada: "",
-        estoqueKg: "",
+        brand: "",
+        price_per_kg: "",
+        purchased_kg: "",
+        stock_kg: "",
       })
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const totalComprado = filaments.reduce((sum, f) => sum + (f.qtdComprada || 0), 0)
-  const totalEstoque = filaments.reduce((sum, f) => sum + (f.estoqueKg || 0), 0)
+  const totalComprado = filaments.reduce((sum, f) => sum + (f.purchased_kg || 0), 0)
+  const totalEstoque = filaments.reduce((sum, f) => sum + (f.stock_kg || 0), 0)
 
   return (
     <Card>
@@ -77,8 +77,8 @@ export default function FilamentosSection({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Input
             label="Cor"
-            value={formData.cor}
-            onChange={(e) => setFormData({ ...formData, cor: e.target.value })}
+            value={formData.color}
+            onChange={(e) => setFormData({ ...formData, color: e.target.value })}
             placeholder="Ex: OFF WHITE"
           />
           <Input
@@ -89,32 +89,32 @@ export default function FilamentosSection({
           />
           <Input
             label="Marca"
-            value={formData.marca}
-            onChange={(e) => setFormData({ ...formData, marca: e.target.value })}
+            value={formData.brand}
+            onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
             placeholder="FullJoy, 3DFila..."
           />
           <Input
             label="Preço por kg (R$)"
             type="number"
             step="0.01"
-            value={formData.precoKg}
-            onChange={(e) => setFormData({ ...formData, precoKg: e.target.value })}
+            value={formData.price_per_kg}
+            onChange={(e) => setFormData({ ...formData, price_per_kg: e.target.value })}
             placeholder="0.00"
           />
           <Input
             label="Quantidade comprada (kg)"
             type="number"
             step="0.01"
-            value={formData.qtdComprada}
-            onChange={(e) => setFormData({ ...formData, qtdComprada: e.target.value })}
+            value={formData.purchased_kg}
+            onChange={(e) => setFormData({ ...formData, purchased_kg: e.target.value })}
             placeholder="0.000"
           />
           <Input
             label="Estoque atual (kg)"
             type="number"
             step="0.01"
-            value={formData.estoqueKg}
-            onChange={(e) => setFormData({ ...formData, estoqueKg: e.target.value })}
+            value={formData.stock_kg}
+            onChange={(e) => setFormData({ ...formData, stock_kg: e.target.value })}
             placeholder="0.000"
           />
         </div>
@@ -168,14 +168,14 @@ export default function FilamentosSection({
             ) : (
               filaments.map((f) => (
                 <TableRow key={f.id}>
-                  <TableCell className="font-semibold">{f.cor}</TableCell>
+                  <TableCell className="font-semibold">{f.color}</TableCell>
                   <TableCell>{f.material || "-"}</TableCell>
-                  <TableCell>{f.marca || "-"}</TableCell>
-                  <TableCell>R$ {(f.precoKg || 0).toFixed(2)}</TableCell>
-                  <TableCell>{(f.qtdComprada || 0).toFixed(3)} kg</TableCell>
+                  <TableCell>{f.brand || "-"}</TableCell>
+                  <TableCell>R$ {(f.price_per_kg || 0).toFixed(2)}</TableCell>
+                  <TableCell>{(f.purchased_kg || 0).toFixed(3)} kg</TableCell>
                   <TableCell>
-                    <Badge variant={f.estoqueKg && f.estoqueKg < 0.5 ? "warning" : "secondary"}>
-                      {(f.estoqueKg || 0).toFixed(3)} kg
+                    <Badge variant={f.stock_kg && f.stock_kg < 0.5 ? "warning" : "secondary"}>
+                      {(f.stock_kg || 0).toFixed(3)} kg
                     </Badge>
                   </TableCell>
                   <TableCell>

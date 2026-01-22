@@ -55,7 +55,7 @@ export function useOrders(options: UseOrdersOptions = {}) {
 
       if (queryError) throw queryError
 
-      setOrders(data || [])
+      setOrders((data || []) as unknown as Order[])
       setPaging({
         total: count || 0,
         limit,

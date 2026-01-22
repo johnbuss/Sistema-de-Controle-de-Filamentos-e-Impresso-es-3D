@@ -154,36 +154,96 @@ supabase db push
 ### Sincronização de Pedidos
 
 A sincronização pode ser:
-- **Manual**: Clique em "Sincronizar" na página de pedidos
-- **Automática**: Configure o intervalo nas Configurações (padrão: 5 min)
+- **Manual**: Clique em "Sincronizar" na página de configurações ou pedidos
+- **Automática**: Via Edge Functions + pg_cron (veja abaixo)
 
-Para sincronização automática em produção, configure um pg_cron job:
+## Edge Functions
+
+O sistema usa Edge Functions do Supabase para sincronização automática:
+
+### Funções Disponíveis
+
+| Função | Descrição |
+|--------|-----------|
+| `sync-ml-orders` | Sincroniza pedidos do ML (chamada pelo pg_cron) |
+| `get-ml-billing` | Busca dados de faturamento do ML |
+
+### Deploy das Edge Functions
+
+1. Instale o Supabase CLI:
+```bash
+npm install -g supabase
+```
+
+2. Faça login:
+```bash
+supabase login
+```
+
+3. Link com seu projeto:
+```bash
+supabase link --project-ref YOUR_PROJECT_REF
+```
+
+4. Configure os secrets (variáveis de ambiente das Edge Functions):
+```bash
+supabase secrets set ML_CLIENT_ID=seu-client-id
+supabase secrets set ML_CLIENT_SECRET=seu-client-secret
+supabase secrets set ML_REFRESH_TOKEN=seu-refresh-token
+```
+
+5. Deploy das funções:
+```bash
+supabase functions deploy sync-ml-orders
+supabase functions deploy get-ml-billing
+```
+
+### Configurar Sincronização Automática (pg_cron)
+
+Após fazer deploy das Edge Functions, configure o pg_cron no SQL Editor do Supabase:
+
 ```sql
+-- Agendar sincronização a cada 5 minutos
 SELECT cron.schedule(
-  'ml-sync-job',
+  'ml-sync-every-5min',
   '*/5 * * * *',
-  $$SELECT net.http_post(
-    url := 'https://seu-dominio.com/api/ml-sync',
-    headers := '{"Content-Type": "application/json"}'::jsonb
-  )$$
+  $$
+  SELECT net.http_post(
+    url := 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/sync-ml-orders',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer YOUR_SERVICE_ROLE_KEY'
+    ),
+    body := '{}'::jsonb
+  ) AS request_id;
+  $$
 );
+```
+
+Para verificar se está funcionando:
+```sql
+-- Ver jobs agendados
+SELECT * FROM cron.job;
+
+-- Ver histórico de execuções
+SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 ```
 
 ## Deploy
 
-### Vercel (Recomendado)
+### Vercel (Frontend)
 
 1. Faça push do código para o GitHub
 2. Importe o projeto na [Vercel](https://vercel.com)
 3. Configure as variáveis de ambiente
 4. Deploy automático!
 
-### Supabase Edge Functions (opcional)
+### Supabase (Backend)
 
-Para funcionalidades que requerem server-side processing:
-```bash
-supabase functions deploy ml-sync
-```
+1. Crie um projeto no [Supabase](https://supabase.com)
+2. Execute as migrations SQL
+3. Deploy das Edge Functions (veja acima)
+4. Configure pg_cron para sync automático
 
 ## Scripts
 

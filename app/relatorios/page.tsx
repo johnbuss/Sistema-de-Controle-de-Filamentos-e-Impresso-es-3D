@@ -1,6 +1,8 @@
 // app/relatorios/page.tsx
 "use client"
 
+export const dynamic = 'force-dynamic'
+
 import { useState, useEffect, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"

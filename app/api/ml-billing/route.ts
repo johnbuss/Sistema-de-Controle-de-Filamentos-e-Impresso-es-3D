@@ -14,7 +14,7 @@ interface BillingPeriod {
 }
 
 async function fetchMLBilling(accessToken: string, userId: string, dateFrom: string, dateTo: string) {
-  const url = new URL(`https://api.mercadolibre.com/orders/search`)
+  const url = new URL('https://api.mercadolibre.com/orders/search')
   url.searchParams.set('seller', userId)
   url.searchParams.set('order.date_created.from', dateFrom)
   url.searchParams.set('order.date_created.to', dateTo)
@@ -22,7 +22,7 @@ async function fetchMLBilling(accessToken: string, userId: string, dateFrom: str
   url.searchParams.set('sort', 'date_desc')
 
   let totalGross = 0
-  let totalFees = 0
+  let totalPaid = 0
   let totalShipping = 0
   let ordersCount = 0
   let offset = 0
@@ -45,36 +45,28 @@ async function fetchMLBilling(accessToken: string, userId: string, dateFrom: str
     for (const order of orders) {
       if (order.status === 'cancelled') continue
 
+      // Usar dados do próprio pedido (sem chamada extra)
       totalGross += order.total_amount || 0
+      totalPaid += order.paid_amount || 0
+      totalShipping += order.shipping_cost || order.shipping?.cost || 0
       ordersCount++
-
-      try {
-        const billingRes = await fetch(
-          `https://api.mercadolibre.com/orders/${order.id}/billing_info`,
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        )
-
-        if (billingRes.ok) {
-          const billingData = await billingRes.json()
-          totalFees += billingData.billing_info?.total_charges || 0
-          totalShipping += billingData.billing_info?.shipping_cost || 0
-        }
-      } catch {
-        // Ignore individual billing errors
-      }
     }
 
     hasMore = orders.length === 50
     offset += 50
 
-    if (offset > 500) break
+    // Limitar para evitar timeout
+    if (offset > 1000) break
   }
+
+  // Estimar taxas ML (~11-13% do valor bruto)
+  const estimatedFees = totalGross * 0.12
 
   return {
     gross_amount: totalGross,
-    ml_fees: totalFees,
+    ml_fees: estimatedFees,
     shipping_costs: totalShipping,
-    net_amount: totalGross - totalFees - totalShipping,
+    net_amount: totalPaid - totalShipping,
     orders_count: ordersCount,
   }
 }
@@ -94,15 +86,19 @@ export async function GET() {
     const now = new Date()
     const periods: BillingPeriod[] = []
 
-    // Last 30 days
+    // Buscar os 3 períodos em paralelo para ser mais rápido
     const thirtyDaysAgo = new Date(now)
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-    const billing30d = await fetchMLBilling(
-      accessToken,
-      userId,
-      thirtyDaysAgo.toISOString(),
-      now.toISOString()
-    )
+
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const yearStart = new Date(now.getFullYear(), 0, 1)
+
+    const [billing30d, billingMonth, billingYear] = await Promise.all([
+      fetchMLBilling(accessToken, userId, thirtyDaysAgo.toISOString(), now.toISOString()),
+      fetchMLBilling(accessToken, userId, monthStart.toISOString(), now.toISOString()),
+      fetchMLBilling(accessToken, userId, yearStart.toISOString(), now.toISOString()),
+    ])
+
     periods.push({
       period_type: '30d',
       period_start: thirtyDaysAgo.toISOString(),
@@ -110,14 +106,6 @@ export async function GET() {
       ...billing30d,
     })
 
-    // Current month
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-    const billingMonth = await fetchMLBilling(
-      accessToken,
-      userId,
-      monthStart.toISOString(),
-      now.toISOString()
-    )
     periods.push({
       period_type: 'month',
       period_start: monthStart.toISOString(),
@@ -125,14 +113,6 @@ export async function GET() {
       ...billingMonth,
     })
 
-    // Current year
-    const yearStart = new Date(now.getFullYear(), 0, 1)
-    const billingYear = await fetchMLBilling(
-      accessToken,
-      userId,
-      yearStart.toISOString(),
-      now.toISOString()
-    )
     periods.push({
       period_type: 'year',
       period_start: yearStart.toISOString(),
