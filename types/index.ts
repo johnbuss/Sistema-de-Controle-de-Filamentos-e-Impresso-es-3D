@@ -1,196 +1,153 @@
-export type Marketplace = 'mercadolivre' | 'shopee' | 'amazon' | 'magalu' | 'outro';
+// types/index.ts
 
-export type OrderStatus =
-  | 'afazer'
-  | 'emimpressao'
-  | 'pronto'
-  | 'enviado'
-  | 'cancelado'
-  | 'devolvido';
+// ========================
+// ENUMS
+// ========================
 
-export type PrintStatus = 'sucesso' | 'erro' | 'erroparcial';
+export type OrderStatus = 'afazer' | 'emimpressao' | 'pronto' | 'enviado'
+export type PrintStatus = 'sucesso' | 'erro' | 'erro_parcial'
+export type PrinterStatus = 'disponivel' | 'imprimindo' | 'manutencao'
 
-export type Printer =
-  | 'bambu_a1_1'
-  | 'bambu_a1_2'
-  | 'bambu_a1_3'
-  | 'bambu_x1';
-
-export interface Filament {
-  id?: string;
-  cor: string;
-  material: string;
-  marca: string;
-  precoKg: number;
-  qtdComprada: number;
-  estoqueKg: number;
-  createdAt?: number;
-}
+// ========================
+// DATABASE ENTITIES
+// ========================
 
 export interface Product {
-  id?: string;
-  sku: string;
-  nome: string;
-  corPadrao?: string;
-  custoMedio: number;
-  estoque: number;
-  is3d: boolean;
-  createdAt?: number;
+  id: string
+  sku: string
+  name: string
+  default_priority: number // 1-3
+  print_time_min: number | null
+  print_time_max: number | null
+  default_color: string | null
+  average_cost: number
+  stock: number
+  is_3d: boolean
+  created_at: string
+  updated_at: string
 }
 
 export interface Order {
-  id?: string;
-  sku: string;
-  nome: string;
-  marketplace: Marketplace;
-  cor?: string;
-  preco: number;
-  qtd: number;
-  dataVenda?: string;
-  dataEnvio?: string;
-  status: OrderStatus;
-  createdAt?: number;
+  id: string
+  ml_order_id: number
+  sku: string
+  title: string
+  ml_data: MLCachedData
+  ml_cached_at: string
+  internal_status: OrderStatus
+  priority: number // 1-3
+  shipping_deadline: string | null
+  notes: string | null
+  assigned_printer_id: string | null
+  created_at: string
+  updated_at: string
+}
 
-  // Mercado Livre specific
-  ml_order_id?: string;
-  ml_status?: string;
-  ml_shipping_status?: string;
-  ml_original_data?: any;
-  syncedAt?: number;
-  syncedFrom?: string;
-  manuallyUpdated?: boolean;
-  updatedAt?: number;
+export interface Filament {
+  id: string
+  color: string
+  material: string
+  brand: string
+  price_per_kg: number
+  stock_kg: number
+  purchased_kg: number
+  created_at: string
+  updated_at: string
+}
+
+export interface Printer {
+  id: string
+  name: string
+  model: string
+  status: PrinterStatus
+  created_at: string
+  updated_at: string
 }
 
 export interface Print {
-  id?: string;
-  nome?: string;
-  impressora: Printer;
-  cor: string;
-  gramas: number;
-  tempoMin: number;
-  status: PrintStatus;
-  custoEnergia: number;
-  createdAt?: number;
+  id: string
+  order_id: string | null
+  printer_id: string
+  product_sku: string
+  color: string
+  grams: number
+  time_minutes: number
+  status: PrintStatus
+  energy_cost: number
+  created_at: string
 }
+
+export interface Setting {
+  key: string
+  value: Record<string, unknown>
+  updated_at: string
+}
+
+// ========================
+// MERCADO LIVRE API TYPES
+// ========================
+
+export interface MLCachedData {
+  title: string
+  seller_sku: string
+  quantity: number
+  price: number
+  color: string
+  status: string
+  shipping_status: string
+  buyer_nickname: string
+  date_created: string
+  date_shipped?: string
+  // Billing data
+  total_amount?: number
+  paid_amount?: number
+  fee_amount?: number
+  shipping_cost?: number
+}
+
+export interface MLBillingData {
+  period_type: '30d' | 'month' | 'year'
+  period_start: string
+  period_end: string
+  gross_amount: number
+  net_amount: number
+  ml_fees: number
+  shipping_costs: number
+  orders_count: number
+}
+
+// ========================
+// API RESPONSE TYPES
+// ========================
+
+export interface OrdersResponse {
+  orders: Order[]
+  paging: {
+    total: number
+    limit: number
+    offset: number
+    has_next: boolean
+    has_prev: boolean
+  }
+}
+
+export interface BillingResponse {
+  periods: MLBillingData[]
+  cached_at: string
+}
+
+// ========================
+// UI TYPES
+// ========================
 
 export interface KPIs {
-  filamentoComprado: number;
-  filamentoEstoque: number;
-  vendas3D: number;
-  devolucoes: number;
-}
-
-export interface MLSyncResponse {
-  success: boolean;
-  total_found?: number;
-  total_synced?: number;
-  total_skipped?: number;
-  message?: string;
-  error?: string;
-}
-
-// ========================
-// NOVA ARQUITETURA - ML API + Firebase
-// ========================
-
-/**
- * Dados cacheados da API do Mercado Livre
- * TTL: 5-10 minutos
- */
-export interface MLCachedData {
-  title: string;
-  seller_sku: string;
-  quantity: number;
-  price: number;
-  color: string;
-  status: string;
-  shipping_status: string;
-  buyer_nickname: string;
-  date_created: string;
-  date_shipped?: string;
-}
-
-/**
- * Estrutura otimizada de pedido no Firebase
- * Armazena apenas: ID, SKU (índice), cache da ML API, e metadados internos
- */
-export interface FirebaseOrder {
-  id: string;                    // ID do documento = ml_order_id
-
-  // Índice para busca rápida
-  sku: string;                   // SKU do produto (para filtro)
-
-  // Cache da API do ML (TTL: 5-10 min)
-  ml_cached_data?: MLCachedData;
-  ml_cached_at?: number;         // Timestamp do cache
-
-  // Metadados internos do sistema
-  internalStatus?: OrderStatus;  // Status NOSSO (afazer, emimpressao, pronto, enviado)
-  internalNotes?: string;        // Notas internas
-  priority?: number;             // Prioridade de impressão (1-5)
-  assignedPrinter?: Printer;     // Impressora designada
-
-  // Dados de fulfillment
-  printStartedAt?: number;       // Timestamp de início de impressão
-  printCompletedAt?: number;     // Timestamp de conclusão
-  filamentUsedGrams?: number;    // Gramas de filamento gastas
-  printCost?: number;            // Custo calculado da impressão
-
-  // Metadados de sincronização
-  syncedAt: number;              // Última sincronização com ML
-  createdAt: number;             // Criação no nosso sistema
-  updatedAt?: number;            // Última atualização manual
-  manuallyUpdated?: boolean;     // Flag se foi editado manualmente
-}
-
-/**
- * Pedido completo mesclado (Firebase + ML API em tempo real)
- * Usado no frontend para exibição
- */
-export interface MLOrderFull extends FirebaseOrder {
-  // Dados da ML API (sempre atualizados ou do cache)
-  ml_data: MLCachedData;
-
-  // Indicadores de estado
-  is_using_cache?: boolean;      // True se usando cache por falha da API
-  cache_age_minutes?: number;    // Idade do cache em minutos
-}
-
-/**
- * Resposta paginada da API /api/ml-orders
- * Suporta paginação por cursor (eficiente) ou offset (legacy)
- */
-export interface MLOrdersResponse {
-  orders: MLOrderFull[];
-  paging: {
-    total: number;
-    limit: number;
-    offset: number;              // Legacy - mantido para compatibilidade
-    has_next: boolean;
-    has_prev: boolean;
-    // Cursor-based pagination
-    next_cursor?: string;        // Cursor para próxima página
-    prev_cursor?: string;        // Cursor para página anterior
-    current_cursor?: string;     // Cursor atual
-  };
-  cache_warning?: string;        // Warning se usando cache por falha da API
-  synced_at?: number;            // Última sincronização
-  refreshing_count?: number;     // Quantidade de pedidos sendo atualizados em background
-  last_updated?: number;         // Timestamp da última atualização (para polling)
-}
-
-/**
- * Item da fila de atualização em background
- * Usado para processar atualizações de cache sem bloquear a resposta da API
- */
-export interface RefreshQueueItem {
-  id?: string;                   // ID do documento na fila
-  orderId: string;               // ID do pedido a ser atualizado
-  status: 'pending' | 'processing' | 'completed' | 'failed';
-  priority: number;              // Prioridade (1 = alta)
-  retryCount: number;            // Quantidade de tentativas
-  lastError?: string;            // Última mensagem de erro
-  createdAt: number;             // Timestamp de criação na fila
-  processedAt?: number;          // Timestamp de processamento
+  total_revenue_30d: number
+  total_revenue_month: number
+  total_revenue_year: number
+  net_revenue_30d: number
+  net_revenue_month: number
+  net_revenue_year: number
+  orders_count: number
+  filament_stock_kg: number
+  products_3d_count: number
 }
