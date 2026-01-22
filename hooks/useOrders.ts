@@ -9,10 +9,13 @@ import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 interface UseOrdersOptions {
   limit?: number
   status?: Order['internal_status'] | null
+  inQueueOnly?: boolean // Filter to only orders in production queue (afazer, emimpressao, pronto, enviado)
 }
 
+const QUEUE_STATUSES: Order['internal_status'][] = ['afazer', 'emimpressao', 'pronto', 'enviado']
+
 export function useOrders(options: UseOrdersOptions = {}) {
-  const { limit = 50, status = null } = options
+  const { limit = 50, status = null, inQueueOnly = false } = options
 
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -34,6 +37,8 @@ export function useOrders(options: UseOrdersOptions = {}) {
 
       if (status) {
         query = query.eq('internal_status', status)
+      } else if (inQueueOnly) {
+        query = query.in('internal_status', QUEUE_STATUSES)
       }
 
       if (searchTerm) {
@@ -63,7 +68,7 @@ export function useOrders(options: UseOrdersOptions = {}) {
     } finally {
       setLoading(false)
     }
-  }, [supabase, status, searchTerm, offset, limit])
+  }, [supabase, status, inQueueOnly, searchTerm, offset, limit])
 
   useEffect(() => {
     fetchOrders()
@@ -118,6 +123,7 @@ export function useOrders(options: UseOrdersOptions = {}) {
   const updateOrder = useCallback(async (id: string, updates: Partial<Order>) => {
     const { error } = await supabase
       .from('orders')
+      // @ts-ignore - Supabase type inference issue with partial updates
       .update(updates)
       .eq('id', id)
 
@@ -128,7 +134,7 @@ export function useOrders(options: UseOrdersOptions = {}) {
     const { data: ordersData } = await supabase
       .from('orders')
       .select('id, sku')
-      .in('id', orderIds)
+      .in('id', orderIds) as { data: { id: string; sku: string }[] | null }
 
     if (!ordersData) return
 
@@ -136,7 +142,7 @@ export function useOrders(options: UseOrdersOptions = {}) {
     const { data: products } = await supabase
       .from('products')
       .select('sku, default_priority')
-      .in('sku', skus)
+      .in('sku', skus) as { data: { sku: string; default_priority: number }[] | null }
 
     const priorityMap = new Map(products?.map(p => [p.sku, p.default_priority]) || [])
 
@@ -144,7 +150,8 @@ export function useOrders(options: UseOrdersOptions = {}) {
       const priority = priorityMap.get(order.sku) || 3
       await supabase
         .from('orders')
-        .update({ internal_status: 'afazer', priority })
+        // @ts-ignore - Supabase type inference issue with partial updates
+        .update({ internal_status: 'afazer' as const, priority })
         .eq('id', order.id)
     }
   }, [supabase])
