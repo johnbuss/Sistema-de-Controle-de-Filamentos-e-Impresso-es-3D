@@ -27,8 +27,6 @@
     "@supabase/supabase-js": "^2.91.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "firebase": "^12.6.0",
-    "firebase-admin": "^13.6.0",
     "lucide-react": "^0.562.0",
     "next": "16.0.5",
     "react": "19.2.0",
